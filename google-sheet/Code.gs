@@ -20,6 +20,9 @@ var RESULT_HEADERS = [
   '결과복사', '클릭한 모델', 'AI사용'
 ];
 var CLICK_HEADERS = ['일시', '세션ID', '모델', '추천순위', '유입상품', '유입페이지'];
+// 위젯(index.html)의 CS_PRODUCT_URLS 와 같은 16개 모델
+var MODEL_NAMES = ['LITUS', 'SICCA', 'CRETA', 'SIDUS', 'LUMEN', 'MOLLIS', 'SOLIS', 'ARIDA',
+                   'NOX', 'ATRA', 'SERA', 'UMBRA', 'ORBIS', 'RITSU', 'LINEA', 'FORMA'];
 
 /** 위젯이 보내는 데이터를 받는 곳 */
 function doPost(e) {
@@ -102,7 +105,8 @@ function buildDashboard_(ss) {
     ['클릭 전환율', '=IFERROR(COUNTIF(' + R + 'V2:V,"?*")/COUNTA(' + R + 'B2:B),0)'],
     ['평균 얼굴 가로폭(mm)', '=IFERROR(ROUND(AVERAGE(' + R + 'D2:D),1),"-")'],
     ['평균 PD(mm)', '=IFERROR(ROUND(AVERAGE(' + R + 'E2:E),1),"-")'],
-    ['결과 복사 고객 수', '=COUNTIF(' + R + 'U2:U,"Y")']
+    ['결과 복사 고객 수', '=COUNTIF(' + R + 'U2:U,"Y")'],
+    ['최근 7일 모델 클릭', '=COUNTIFS(' + C + 'A2:A,">="&(TODAY()-7))']
   ];
   d.getRange(4, 1, kpis.length, 2).setValues(kpis);
   d.getRange(4, 1, kpis.length, 1).setFontWeight('bold');
@@ -127,6 +131,17 @@ function buildDashboard_(ss) {
 
   section_(d, 'J13', '고객이 클릭한 모델', ['모델', '클릭 수']);
   d.getRange('J15').setFormula('=IFERROR(QUERY(' + C + "C2:C,\"select C, count(C) where C <> '' group by C order by count(C) desc limit 10 label count(C) ''\",0),\"데이터 없음\")");
+
+  // 모델별 추천(1~3순위) 대비 클릭 수: 16개 모델을 모두 보여 줘서 클릭 0인 모델도 확인 가능
+  section_(d, 'N13', '모델별 추천 대비 클릭', ['모델', '추천(1~3순위)', '클릭 수', '클릭률']);
+  MODEL_NAMES.forEach(function (name, i) {
+    var r = 15 + i;
+    d.getRange(r, 14).setValue(name);
+    d.getRange(r, 15).setFormula('=COUNTIF(' + R + 'M2:O,N' + r + ')');
+    d.getRange(r, 16).setFormula('=COUNTIF(' + C + 'C2:C,N' + r + ')');
+    d.getRange(r, 17).setFormula('=IFERROR(P' + r + '/O' + r + ',"-")');
+  });
+  d.getRange(15, 17, MODEL_NAMES.length, 1).setNumberFormat('0.0%');
 
   section_(d, 'A30', '성별', ['성별', '고객 수']);
   d.getRange('A32').setFormula(Q('P'));
@@ -154,6 +169,7 @@ function buildDashboard_(ss) {
   d.setColumnWidth(1, 170);
   d.setColumnWidth(4, 160);
   d.setColumnWidth(10, 180);
+  d.setColumnWidth(15, 110);
   d.setFrozenRows(2);
 
   d.insertChart(d.newChart().asPieChart().addRange(d.getRange('A15:B20'))
