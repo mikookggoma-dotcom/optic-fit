@@ -141,10 +141,10 @@ function buildDashboard_(ss) {
   d.getRange('J32').setFormula(Q('S', 'limit 10'));
 
   d.getRange('A44').setValue('연령대 × 핏 등급').setFontWeight('bold').setFontSize(12);
-  d.getRange('A45').setFormula('=IFERROR(QUERY(' + R + "G2:Q,\"select Q, count(G) where Q <> '' and G <> '' group by Q pivot G\",0),\"데이터 없음\")");
+  d.getRange('A45').setFormula('=IFERROR(QUERY(' + R + "A2:W,\"select Q, count(B) where Q <> '' and G <> '' group by Q pivot G order by Q\",0),\"데이터 없음\")");
 
   d.getRange('A54').setValue('성별 × 1순위 추천 모델').setFontWeight('bold').setFontSize(12);
-  d.getRange('A55').setFormula('=IFERROR(QUERY(' + R + "M2:P,\"select M, count(M) where M <> '' and P <> '' group by M pivot P order by count(M) desc\",0),\"데이터 없음\")");
+  d.getRange('A55').setFormula('=IFERROR(QUERY(' + R + "A2:W,\"select M, count(B) where M <> '' and P <> '' group by M pivot P order by M\",0),\"데이터 없음\")");
 
   d.getRange('A70').setValue('최근 30일 일별 측정 고객 수').setFontWeight('bold').setFontSize(12);
   d.getRange('A71').setFormula('=IFERROR(QUERY(' + R + "A2:A,\"select toDate(A), count(A) where A is not null group by toDate(A) order by toDate(A) desc limit 30 label toDate(A) '', count(A) ''\",0),\"데이터 없음\")");
