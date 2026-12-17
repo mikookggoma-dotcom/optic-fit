@@ -1564,7 +1564,7 @@ function renderCalmScorpioRecommendations() {
         <div class="flex items-center gap-2">
           <span class="text-[10px] font-bold text-slate-400">0${i+1}</span>
           ${model.url
-            ? `<a href="${model.url}" target="_top" rel="noopener" class="hover:underline"><strong class="text-sm text-slate-900">${model.name}</strong></a>`
+            ? `<a href="${model.url}" target="_top" rel="noopener" title="${model.name} 상품 보기" class="underline decoration-slate-300 underline-offset-2 hover:decoration-slate-900"><strong class="text-sm text-slate-900">${model.name}</strong><span class="text-[11px] text-slate-400 ml-0.5" aria-hidden="true">›</span></a>`
             : `<strong class="text-sm text-slate-900">${model.name}</strong>`}
           ${i===0?'<span class="text-[10px] rounded-full bg-slate-900 text-white px-2 py-0.5">추천 우선</span>':''}
         </div>
@@ -1831,7 +1831,7 @@ window.addEventListener('pagehide', ofFlush);
 document.getElementById('brandRecommendationList').addEventListener('click', (e) => {
   const a = e.target.closest('a');
   if (!a) return;
-  const model = a.textContent.trim();
+  const model = (a.querySelector('strong') || a).textContent.trim();
   const rows = [...document.querySelectorAll('#brandRecommendationList > div')];
   const rank = rows.findIndex(r => r.contains(a)) + 1;
   if (!ofState.clicked.includes(model)) ofState.clicked.push(model);
