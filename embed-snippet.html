@@ -49,7 +49,8 @@
   var OF_WIDGET_URL = 'https://mikookggoma-dotcom.github.io/optic-fit/';
   function ofOpen() {
     var f = document.getElementById('ofFrame');
-    if (!f.src) f.src = OF_WIDGET_URL + (OF_WIDGET_URL.indexOf('?') < 0 ? '?' : '&') + 'embed=1';
+    if (!f.src) f.src = OF_WIDGET_URL + (OF_WIDGET_URL.indexOf('?') < 0 ? '?' : '&') + 'embed=1'
+      + '&from=' + encodeURIComponent(location.href) + '&product=' + encodeURIComponent(document.title);
     document.getElementById('ofModal').classList.add('is-open');
     document.getElementById('ofModal').setAttribute('aria-hidden', 'false');
     document.documentElement.style.overflow = 'hidden';

@@ -502,6 +502,29 @@ class="w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:bg
 </div>
 
 
+<!-- Optional customer profile (for statistics) -->
+<div id="profileCard" class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+  <h3 class="text-sm font-bold text-slate-900">더 잘 맞는 추천을 위해 <span class="text-slate-400 font-medium">(선택)</span></h3>
+  <p class="text-xs text-slate-500 mt-1">선택하지 않아도 측정과 추천은 그대로 이용할 수 있어요.</p>
+  <div class="grid grid-cols-2 gap-2 mt-3">
+    <select id="ofGender" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700">
+      <option value="">성별 선택</option>
+      <option>여성</option>
+      <option>남성</option>
+      <option>선택 안 함</option>
+    </select>
+    <select id="ofAge" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700">
+      <option value="">연령대 선택</option>
+      <option>10대 이하</option>
+      <option>20대</option>
+      <option>30대</option>
+      <option>40대</option>
+      <option>50대</option>
+      <option>60대 이상</option>
+    </select>
+  </div>
+</div>
+
 <!-- CALM SCORPIO model recommendation -->
 <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
   <div class="flex items-center justify-between gap-3 mb-2">
@@ -531,6 +554,7 @@ class="w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:bg
     <p class="text-xs text-slate-400 text-center py-4">사진을 업로드하고 AI 얼굴 포인트 자동 배치를 실행해 주세요.</p>
   </div>
   <p class="text-[10px] text-slate-400 mt-3 leading-relaxed">추천은 제공된 캄 스콜피오 모델·FIT 등급·얼굴형 매칭표를 바탕으로 한 참고 결과입니다. 실제 착용감은 코 높이, 귀 위치, 안경 다리 벌림, 렌즈 도수 등에 따라 달라질 수 있습니다.</p>
+  <p id="ofDataNotice" class="hidden text-[10px] text-slate-400 mt-1.5 leading-relaxed">서비스 개선을 위해 <strong>사진을 제외한</strong> 측정 수치와 선택하신 성별·연령대만 익명 통계로 저장됩니다. 이름·연락처·사진은 저장하지 않습니다.</p>
 </div>
 
 </aside>
@@ -751,6 +775,8 @@ badge.classList.remove('hidden');
 document.getElementById('copyBtn').disabled = false;
 csDetectedFaceTypes = [];
 state.aiIrisPx = 0;
+ofState.isSample = false;
+ofState.aiUsed = false;
 document.querySelectorAll('.face-type-check').forEach(el => { el.checked = false; });
 document.getElementById('shapeStatus').textContent = '얼굴 분석 대기';
 document.getElementById('aiNotice').classList.add('hidden');
@@ -926,6 +952,7 @@ c.font = '500 12px Inter, sans-serif';
 c.fillText('OPTIC FIT SAMPLE (140mm / PD 63mm / Bridge 20mm)', 20, H - 18);
 
 setLoadedImage(off, '샘플 이미지');
+ofState.isSample = true;
 
 // Pre-align markers accurately to the sample portrait
 state.markers = {
@@ -1400,6 +1427,7 @@ lensRange: `${recLensMin} ~ ${recLensMax} mm`,
 bridgeRange: `${recBridgeMin} ~ ${recBridgeMax} mm`
 };
 renderCalmScorpioRecommendations();
+ofMarkDirty();
 }
 
 
@@ -1461,7 +1489,7 @@ function setFaceTypeChecks(types) {
   renderCalmScorpioRecommendations();
 }
 document.querySelectorAll('.face-type-check').forEach(el => {
-  el.addEventListener('change', renderCalmScorpioRecommendations);
+  el.addEventListener('change', () => { renderCalmScorpioRecommendations(); ofMarkDirty(); });
 });
 
 // Heuristic face-shape estimation from MediaPipe landmarks.
@@ -1561,7 +1589,7 @@ const text = [
 
 if (navigator.clipboard && window.isSecureContext) {
 navigator.clipboard.writeText(text)
-.then(() => showToast('측정 결과가 클립보드에 복사되었습니다.'))
+.then(() => { ofState.copied = true; ofMarkDirty(); showToast('측정 결과가 클립보드에 복사되었습니다.'); })
 .catch(() => legacyCopy(text));
 return;
 }
@@ -1577,6 +1605,7 @@ document.body.appendChild(ta);
 ta.select();
 try {
 const ok = document.execCommand('copy');
+ofState.copied = true; ofMarkDirty();
 if (!ok) throw new Error('copy failed');
 showToast('측정 결과가 클립보드에 복사되었습니다.');
 } catch (err) {
@@ -1631,6 +1660,7 @@ const result = cachedLandmarker.detect(state.image);
 if (result && result.faceLandmarks && result.faceLandmarks.length > 0) {
 const lm = result.faceLandmarks[0];
 csDetectedFaceTypes = estimateFaceTypes(lm);
+ofState.aiUsed = true;
 setFaceTypeChecks(csDetectedFaceTypes);
 document.getElementById('shapeStatus').textContent = 'AI 얼굴 특징 추정 완료';
 // Landmarks:
@@ -1710,6 +1740,93 @@ btn.disabled = false;
 btnText.textContent = 'AI 얼굴 포인트 자동 배치';
 }
 }
+
+// =========================================================================
+// 고객 데이터 수집 (구글 시트로 전송) — 사진은 절대 전송하지 않음
+// =========================================================================
+// 구글 Apps Script 웹앱 주소를 넣으면 수집이 켜집니다. 비워두면 아무것도 보내지 않습니다.
+const OF_COLLECT_URL = '';
+
+const ofParams = new URLSearchParams(location.search);
+const ofState = {
+  sid: (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : (Date.now().toString(36) + Math.random().toString(36).slice(2)),
+  isSample: false,
+  aiUsed: false,
+  copied: false,
+  clicked: [],
+  dirty: false,
+  sends: 0,
+  timer: null,
+  page: ofParams.get('from') || document.referrer || '',
+  product: ofParams.get('product') || '',
+  device: /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ? '모바일' : 'PC'
+};
+if (OF_COLLECT_URL) document.getElementById('ofDataNotice').classList.remove('hidden');
+
+function ofPost(data) {
+  if (!OF_COLLECT_URL) return;
+  const body = JSON.stringify(data);
+  try {
+    if (navigator.sendBeacon && navigator.sendBeacon(OF_COLLECT_URL, new Blob([body], { type: 'text/plain;charset=utf-8' }))) return;
+  } catch (e) {}
+  try {
+    fetch(OF_COLLECT_URL, { method: 'POST', mode: 'no-cors', keepalive: true, headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body });
+  } catch (e) {}
+}
+
+function ofResultPayload() {
+  const m = state.lastMeasurements;
+  const fit = currentCalmFit(Number(m.frontMid));
+  const top = [...document.querySelectorAll('#brandRecommendationList strong')].map(el => el.textContent);
+  const labels = (arr) => arr.map(t => CS_FACE_LABELS[t] || t).join(', ');
+  return {
+    type: 'result', sid: ofState.sid,
+    mode: state.mode === 'card' ? '카드' : '홍채',
+    faceWidth: Number(m.faceWidth), pd: Number(m.pd), bridge: Number(m.bridge),
+    fitLabel: m.fitLabel, notation: m.notation, frontMid: m.frontMid, csFit: fit.label,
+    faceTypes: labels(getSelectedFaceTypes()), aiFaceTypes: labels(csDetectedFaceTypes),
+    top1: top[0] || '', top2: top[1] || '', top3: top[2] || '',
+    gender: document.getElementById('ofGender').value, age: document.getElementById('ofAge').value,
+    device: ofState.device, product: ofState.product, page: ofState.page,
+    copied: ofState.copied, clicked: ofState.clicked.join(', '), aiUsed: ofState.aiUsed
+  };
+}
+
+function ofFlush() {
+  clearTimeout(ofState.timer);
+  if (!OF_COLLECT_URL || !ofState.dirty || ofState.isSample || !state.lastMeasurements) return;
+  if (ofState.sends >= 20) return;
+  ofState.dirty = false;
+  ofState.sends++;
+  ofPost(ofResultPayload());
+}
+
+function ofMarkDirty() {
+  if (!OF_COLLECT_URL || ofState.isSample || !state.lastMeasurements) return;
+  ofState.dirty = true;
+  clearTimeout(ofState.timer);
+  // 고객이 조정을 멈추고 8초가 지나면 저장 (같은 사람은 한 줄로 계속 갱신됨)
+  ofState.timer = setTimeout(ofFlush, 8000);
+}
+
+['ofGender', 'ofAge'].forEach(id => document.getElementById(id).addEventListener('change', ofMarkDirty));
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') ofFlush(); });
+window.addEventListener('pagehide', ofFlush);
+
+// 추천 모델(상품 링크) 클릭 기록
+document.getElementById('brandRecommendationList').addEventListener('click', (e) => {
+  const a = e.target.closest('a');
+  if (!a) return;
+  const model = a.textContent.trim();
+  const rows = [...document.querySelectorAll('#brandRecommendationList > div')];
+  const rank = rows.findIndex(r => r.contains(a)) + 1;
+  if (!ofState.clicked.includes(model)) ofState.clicked.push(model);
+  if (!ofState.isSample && OF_COLLECT_URL) {
+    ofPost({ type: 'click', sid: ofState.sid, model, rank, product: ofState.product, page: ofState.page });
+    ofState.dirty = true;
+    ofFlush();
+  }
+});
 
 // 팝업(iframe) 안에서 ESC를 누르면 홈페이지 쪽 팝업을 닫도록 알림
 document.addEventListener('keydown', (e) => {
