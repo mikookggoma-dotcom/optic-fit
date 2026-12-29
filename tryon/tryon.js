@@ -27,7 +27,8 @@ const DEFAULTS = {
     'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
   widthMm: 0, // 0 이면 PNG 가로 px / 10 으로 계산 (1450px → 145mm)
   pxPerMm: 10, // PNG 저장 규칙: 10px = 1mm
-  anchorY: 0.45, // PNG 위에서부터 눈동자 높이까지의 비율
+  anchorY: 0.45, // PNG 위에서부터 렌즈 가운데까지의 비율
+  dropMm: 3, // 눈동자는 렌즈 가운데보다 살짝 위에 옴 → 안경을 이만큼(mm) 아래로 내려 씌움
   irisMm: 11.7, // 평균 홍채 지름
   label: '가상 착용해 보기',
   color: '#4f3f3b',
@@ -128,7 +129,7 @@ export function facePose(lm, w, h, mirror) {
 
 /** 안경 PNG 를 실제 mm 크기로 그리기 */
 export function drawGlasses(ctx, img, pose, opts) {
-  const { widthMm, anchorY, scale = 1 } = opts;
+  const { widthMm, anchorY, dropMm = 0, scale = 1 } = opts;
   // 고개를 돌리면 정면 폭보다 살짝 좁게 보임 (홍채 지름은 max 로 재서 이중으로 줄지 않음)
   const turn = 1 - 0.3 * Math.min(1, Math.abs(pose.yaw));
   const gw = widthMm * pose.mmPx * scale * turn;
@@ -136,7 +137,8 @@ export function drawGlasses(ctx, img, pose, opts) {
   ctx.save();
   ctx.translate(pose.x, pose.y);
   ctx.rotate(pose.angle);
-  ctx.drawImage(img, -gw / 2, -gh * anchorY, gw, gh);
+  const drop = dropMm * pose.mmPx * scale;
+  ctx.drawImage(img, -gw / 2, -gh * anchorY + drop, gw, gh);
   ctx.restore();
   return gw;
 }
@@ -485,7 +487,8 @@ button:hover{background:var(--tryon-color,${c.color});color:#fff}
       const c = config();
       const wmm = parseFloat(this.getAttribute('width-mm')) || c.widthMm || img.naturalWidth / c.pxPerMm;
       const ay = parseFloat(this.getAttribute('anchor-y'));
-      this.glasses = { img, widthMm: wmm, anchorY: isNaN(ay) ? c.anchorY : ay };
+      const dm = parseFloat(this.getAttribute('drop-mm'));
+      this.glasses = { img, widthMm: wmm, anchorY: isNaN(ay) ? c.anchorY : ay, dropMm: isNaN(dm) ? c.dropMm : dm };
       this.setAttribute('data-ready', '');
       this.dispatchEvent(new CustomEvent('tryon-ready', { detail: { url, widthMm: wmm } }));
     } catch (e) {
