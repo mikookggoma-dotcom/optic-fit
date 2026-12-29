@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>가상 착용 데모 · CALM SCORPIO</title>
+<style>
+  body{margin:0;font:15px/1.55 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;color:#222;background:#faf9f7}
+  header{padding:14px 16px;border-bottom:1px solid #eee;background:#fff;text-align:center;font-weight:700;letter-spacing:.5px}
+  main{max-width:440px;margin:0 auto;padding:20px 16px 40px;display:grid;gap:12px}
+  .ph{aspect-ratio:3/2;background:#fff;border:1px solid #eee;display:flex;align-items:center;justify-content:center}
+  .ph img{width:80%}
+  h1{font-size:20px;margin:6px 0 0}
+  .sub{color:#777;font-size:13px;margin:0}
+  .buy{min-height:50px;border:0;background:#4f3f3b;color:#fff;font:inherit;font-weight:700}
+  .box{background:#fff;border:1px solid #eee;padding:14px 16px;font-size:13px;color:#555}
+  .box b{color:#222}
+  code{background:#f1efec;padding:1px 5px;border-radius:4px}
+</style>
+</head>
+<body>
+<header>CALM SCORPIO</header>
+<main>
+  <div class="ph"><img src="sample/123.png" alt="예시 안경 (상품번호 123)"></div>
+  <h1>예시 안경 (상품번호 123)</h1>
+  <p class="sub">프레임 전체 가로 145mm · PNG 가로 1450px</p>
+
+  <!-- 실제 카페24에서는 config 없이 아래 두 줄만 넣으면 됩니다.
+       데모에서는 안경 PNG 가 sample/ 폴더에 있어서 base 만 바꿔 줍니다. -->
+  <script>window.TRYON_CONFIG = { base: 'sample/' };</script>
+  <script type="module" src="tryon.js"></script>
+  <virtual-tryon product="123" label="가상 착용해 보기"></virtual-tryon>
+
+  <button class="buy" type="button">BUY NOW</button>
+
+  <div class="box">
+    <b>데모 사용법</b><br>
+    버튼을 누르고 카메라를 허용하거나 정면 셀카를 올려 보세요.
+    아래 <b>상품번호 999</b> 버튼은 PNG 가 없어서 나타나지 않아야 정상이에요.
+    <virtual-tryon product="999" label="(보이면 안 되는 버튼)"></virtual-tryon>
+  </div>
+</main>
+</body>
+</html>

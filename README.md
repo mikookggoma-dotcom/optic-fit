@@ -4,6 +4,7 @@
 |---|---|
 | `index.html` | 위젯 본체 (파일 하나로 완결, Apps Script 불필요) |
 | `embed-snippet.html` | 상품 상세페이지에 붙여넣을 버튼 + 팝업 코드 |
+| `tryon/` | 안경 가상 착용 위젯 (`tryon.js`, 데모, 카페24 적용법은 [tryon/README.md](tryon/README.md)) |
 
 ## 1. index.html 을 인터넷에 올리기 (택1)
 - **GitHub Pages (무료)**: 저장소에 `index.html` 업로드 → Settings → Pages → Branch `main` 저장 → `https://아이디.github.io/저장소명/` 주소 생성
