@@ -43,6 +43,8 @@ const IRIS_L_C = 473;
 const NOSE_TIP = 1;
 const FACE_R = 234;
 const FACE_L = 454;
+const EAR_R = 127; // 얼굴 옆선, 귀 바로 앞 (눈 높이)
+const EAR_L = 356;
 
 function config() {
   return { ...DEFAULTS, ...(window.TRYON_CONFIG || {}) };
@@ -130,8 +132,11 @@ export function facePose(lm, w, h, mirror, matrix) {
     const s = Math.sin(0.21);
     back = { x: (-c * matrix[8] - s * matrix[4]) * (mirror ? -1 : 1), y: c * matrix[9] + s * matrix[5] };
   }
+  // 귀 바로 앞 얼굴 옆선 점(눈 높이). 실제 안경다리가 이 점 위를 지나 귀에 걸림
+  const ears = [P(EAR_R), P(EAR_L)];
   return {
     back,
+    ears,
     x: (left.x + right.x) / 2,
     y: (left.y + right.y) / 2,
     angle: Math.atan2(right.y - left.y, right.x - left.x),
@@ -173,14 +178,34 @@ function drawTemple(ctx, pose, opts, gw, gh, top, scale) {
   const hy = pose.y + lx * sin + ly * cos;
   const t = opts.temple;
   const k = (pose.mmPx * scale) / config().pxPerMm; // PNG px → 화면 px (실제 mm 기준)
-  const len = t.naturalWidth * k * Math.hypot(b.x, b.y);
   const th = t.naturalHeight * k;
+  // 기본: 머리 방향으로 계산한 뒤쪽
+  let dx = b.x;
+  let dy = b.y;
+  let len = t.naturalWidth * k * Math.hypot(b.x, b.y);
+  // 귀 쪽 얼굴 옆선 점이 보이면 그쪽으로 겨냥: 경첩 → (옆선 점 + 귀까지 약 22mm 뒤)
+  if (pose.ears) {
+    const ear = pose.ears.find((e) => Math.sign((e.x - pose.x) * cos + (e.y - pose.y) * sin) === side);
+    if (ear) {
+      const back = 22 * pose.mmPx * scale;
+      const vx = ear.x + b.x * back - hx;
+      const vy = ear.y + b.y * back - hy;
+      const vl = Math.hypot(vx, vy);
+      // 앞쪽으로 꺾이거나 너무 짧으면(거의 정면) 기본값 사용
+      if (vx * b.x + vy * b.y > 0.5 * vl * Math.hypot(b.x, b.y) && vl > 8 * pose.mmPx * scale) {
+        dx = vx;
+        dy = vy;
+        // 경첩~귀 실제 거리 약 92mm 기준으로 다리 전체 길이 환산
+        len = vl * (t.naturalWidth / config().pxPerMm / 92);
+      }
+    }
+  }
   if (len < 4) return;
   ctx.save();
   ctx.globalAlpha = fade;
   ctx.translate(hx, hy);
-  ctx.scale(Math.sign(b.x) || 1, 1);
-  ctx.rotate(Math.atan2(b.y, Math.abs(b.x)));
+  ctx.scale(Math.sign(dx) || 1, 1);
+  ctx.rotate(Math.atan2(dy, Math.abs(dx)));
   ctx.drawImage(t, 0, -th * opts.templeHingeY, len, th);
   ctx.restore();
 }
@@ -502,7 +527,8 @@ class TryOnOverlay {
 function blend(a, b, t) {
   const L = (x, y) => x + (y - x) * t;
   const back = a.back && b.back ? { x: L(a.back.x, b.back.x), y: L(a.back.y, b.back.y) } : b.back;
-  return { x: L(a.x, b.x), y: L(a.y, b.y), angle: L(a.angle, b.angle), mmPx: L(a.mmPx, b.mmPx), yaw: L(a.yaw, b.yaw), back };
+  const ears = a.ears && b.ears ? b.ears.map((e, i) => ({ x: L(a.ears[i].x, e.x), y: L(a.ears[i].y, e.y) })) : b.ears;
+  return { x: L(a.x, b.x), y: L(a.y, b.y), angle: L(a.angle, b.angle), mmPx: L(a.mmPx, b.mmPx), yaw: L(a.yaw, b.yaw), back, ears };
 }
 
 let overlay = null;
