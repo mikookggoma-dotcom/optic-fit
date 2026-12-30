@@ -10,6 +10,8 @@
  *  - PNG 는 정면, 투명 배경, 다리(템플) 제거. 가로 픽셀 10px = 실제 1mm 로 저장합니다.
  *    (프레임 전체 가로 145mm 안경이면 가로 1450px)
  *  - 해당 상품의 PNG 가 없으면 버튼이 나타나지 않습니다.
+ *  - (선택) 안경다리: "상품번호-temple.png" (옆에서 본 다리, 경첩이 왼쪽 끝, 10px = 1mm).
+ *    있으면 고개를 옆으로 돌렸을 때 보이는 쪽 다리가 귀 쪽으로 그려집니다.
  *
  * 크기 계산
  *  - 눈동자 검은자(홍채) 지름은 사람마다 거의 같아서(약 11.7mm) 이것을 자로 씁니다.
@@ -82,6 +84,7 @@ function loadEngine() {
         baseOptions: { modelAssetPath: c.model, delegate },
         runningMode: 'IMAGE',
         numFaces: 1,
+        outputFacialTransformationMatrixes: true, // 머리 방향 (안경다리 각도 계산)
       });
     try {
       return await make('GPU');
@@ -100,7 +103,7 @@ function loadEngine() {
  * @param mirror 셀카 화면처럼 좌우 반전해서 그리는지
  * @returns { x, y, angle, mmPx, yaw }
  */
-export function facePose(lm, w, h, mirror) {
+export function facePose(lm, w, h, mirror, matrix) {
   const P = (i) => ({ x: (mirror ? 1 - lm[i].x : lm[i].x) * w, y: lm[i].y * h });
   const irisDiam = (ids) => {
     const [a, b, c, d] = ids.map(P);
@@ -118,7 +121,17 @@ export function facePose(lm, w, h, mirror) {
   const da = Math.abs(nose.x - fa.x);
   const db = Math.abs(fb.x - nose.x);
   const yaw = (da - db) / Math.max(1, da + db); // -1 ~ 1, 0 이면 정면
+  // 머리가 향한 방향으로 본 "뒤쪽"(안경다리 방향)을 화면에 투영한 값. 정면이면 (0,0)
+  let back = null;
+  if (matrix && matrix.length >= 16) {
+    // 열 우선 4x4. 얼굴 모델의 -z(뒤쪽)를 카메라 좌표로: -(3번째 열). 카메라 y 는 위쪽이 + 라서 화면에선 뒤집음
+    // 다리는 정면 기준 뒤로 가면서 살짝(약 12°) 아래로 내려가 귀에 걸림
+    const c = Math.cos(0.21);
+    const s = Math.sin(0.21);
+    back = { x: (-c * matrix[8] - s * matrix[4]) * (mirror ? -1 : 1), y: c * matrix[9] + s * matrix[5] };
+  }
   return {
+    back,
     x: (left.x + right.x) / 2,
     y: (left.y + right.y) / 2,
     angle: Math.atan2(right.y - left.y, right.x - left.x),
@@ -134,13 +147,67 @@ export function drawGlasses(ctx, img, pose, opts) {
   const turn = 1 - 0.3 * Math.min(1, Math.abs(pose.yaw));
   const gw = widthMm * pose.mmPx * scale * turn;
   const gh = gw * (img.naturalHeight / img.naturalWidth);
+  const drop = dropMm * pose.mmPx * scale;
+  const top = -gh * anchorY + drop; // 안경 위쪽 끝 (안경 좌표)
+  if (opts.temple && pose.back) drawTemple(ctx, pose, opts, gw, gh, top, scale);
   ctx.save();
   ctx.translate(pose.x, pose.y);
   ctx.rotate(pose.angle);
-  const drop = dropMm * pose.mmPx * scale;
-  ctx.drawImage(img, -gw / 2, -gh * anchorY + drop, gw, gh);
+  ctx.drawImage(img, -gw / 2, top, gw, gh);
   ctx.restore();
   return gw;
+}
+
+/** 고개를 돌렸을 때 바깥으로 보이는 쪽 안경다리를 경첩에서 머리 뒤쪽 방향으로 그리기 */
+function drawTemple(ctx, pose, opts, gw, gh, top, scale) {
+  const b = pose.back;
+  const fade = Math.max(0, Math.min(1, (Math.abs(b.x) - 0.12) / 0.15));
+  if (!fade) return;
+  const cos = Math.cos(pose.angle);
+  const sin = Math.sin(pose.angle);
+  // 다리가 뻗는 화면 방향이 안경 좌표에서 어느 쪽인지 → 그쪽 경첩의 다리만 보임 (반대쪽은 머리에 가려짐)
+  const side = Math.sign(b.x * cos + b.y * sin) || 1;
+  const lx = (side * gw) / 2;
+  const ly = top + gh * opts.hingeY;
+  const hx = pose.x + lx * cos - ly * sin;
+  const hy = pose.y + lx * sin + ly * cos;
+  const t = opts.temple;
+  const k = (pose.mmPx * scale) / config().pxPerMm; // PNG px → 화면 px (실제 mm 기준)
+  const len = t.naturalWidth * k * Math.hypot(b.x, b.y);
+  const th = t.naturalHeight * k;
+  if (len < 4) return;
+  ctx.save();
+  ctx.globalAlpha = fade;
+  ctx.translate(hx, hy);
+  ctx.scale(Math.sign(b.x) || 1, 1);
+  ctx.rotate(Math.atan2(b.y, Math.abs(b.x)));
+  ctx.drawImage(t, 0, -th * opts.templeHingeY, len, th);
+  ctx.restore();
+}
+
+/** PNG 의 왼쪽(또는 양쪽) 끝 몇 % 열에서 불투명한 부분의 평균 높이 비율 → 경첩 높이 */
+function edgeRowRatio(img, both) {
+  try {
+    const w = img.naturalWidth;
+    const h = img.naturalHeight;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(img, 0, 0);
+    const n = Math.max(2, Math.round(w * 0.04));
+    let sum = 0;
+    let cnt = 0;
+    const scan = (x0) => {
+      const d = g.getImageData(x0, 0, n, h).data;
+      for (let y = 0; y < h; y++) for (let x = 0; x < n; x++) if (d[(y * n + x) * 4 + 3] > 128) (sum += y), cnt++;
+    };
+    scan(0);
+    if (both) scan(w - n);
+    return cnt ? sum / cnt / h : 0.4;
+  } catch (e) {
+    return 0.4;
+  }
 }
 
 /* ---------- 화면 (body 바로 아래에 붙여서 스킨의 sticky/overflow 에 안 가려지게) ---------- */
@@ -315,7 +382,8 @@ class TryOnOverlay {
         const res = fl.detectForVideo(v, performance.now());
         const lm = res.faceLandmarks && res.faceLandmarks[0];
         if (lm) {
-          const p = facePose(lm, w, h, true);
+          const mx = res.facialTransformationMatrixes && res.facialTransformationMatrixes[0];
+          const p = facePose(lm, w, h, true, mx && mx.data);
           this.smooth = this.smooth ? blend(this.smooth, p, 0.45) : p;
           drawGlasses(ctx, this.glasses.img, this.smooth, this.drawOpts());
           this.say('');
@@ -371,7 +439,9 @@ class TryOnOverlay {
         this.say('얼굴을 찾지 못했어요. 정면 사진으로 다시 해 주세요.');
         return;
       }
-      this.photoPose = facePose(lm, c.width, c.height, false);
+      const mx = res.facialTransformationMatrixes && res.facialTransformationMatrixes[0];
+      this.photoPose = facePose(lm, c.width, c.height, false, mx && mx.data);
+      if (window.TRYON_DEBUG) console.log('tryon pose', JSON.stringify(this.photoPose));
       this.say('');
       this.renderPhoto();
     } catch (e) {
@@ -431,7 +501,8 @@ class TryOnOverlay {
 
 function blend(a, b, t) {
   const L = (x, y) => x + (y - x) * t;
-  return { x: L(a.x, b.x), y: L(a.y, b.y), angle: L(a.angle, b.angle), mmPx: L(a.mmPx, b.mmPx), yaw: L(a.yaw, b.yaw) };
+  const back = a.back && b.back ? { x: L(a.back.x, b.back.x), y: L(a.back.y, b.back.y) } : b.back;
+  return { x: L(a.x, b.x), y: L(a.y, b.y), angle: L(a.angle, b.angle), mmPx: L(a.mmPx, b.mmPx), yaw: L(a.yaw, b.yaw), back };
 }
 
 let overlay = null;
@@ -489,6 +560,16 @@ button:hover{background:var(--tryon-color,${c.color});color:#fff}
       const ay = parseFloat(this.getAttribute('anchor-y'));
       const dm = parseFloat(this.getAttribute('drop-mm'));
       this.glasses = { img, widthMm: wmm, anchorY: isNaN(ay) ? c.anchorY : ay, dropMm: isNaN(dm) ? c.dropMm : dm };
+      this.glasses.hingeY = edgeRowRatio(img, true);
+      // 안경다리(선택): 상품번호-temple.png
+      const turl = this.getAttribute('temple-src') || url.replace(/(\.[a-z]+)(\?.*)?$/i, '-temple$1');
+      loadImage(turl)
+        .then((t) => {
+          if (this._url !== url) return;
+          this.glasses.temple = t;
+          this.glasses.templeHingeY = edgeRowRatio(t, false);
+        })
+        .catch(() => {});
       this.setAttribute('data-ready', '');
       this.dispatchEvent(new CustomEvent('tryon-ready', { detail: { url, widthMm: wmm } }));
     } catch (e) {
